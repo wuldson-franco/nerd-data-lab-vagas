@@ -22,6 +22,7 @@ import re
 import time
 import unicodedata
 from datetime import datetime, timedelta
+from html import unescape as _unescape
 from pathlib import Path
 from urllib.parse import urlsplit
 from zoneinfo import ZoneInfo
@@ -51,6 +52,8 @@ AREAS_RE = []         # [(nome, regex)]
 AREA_PADRAO = ""
 DIAS_MANTER_TXT = DIAS_MANTER_VISTAS = DIAS_HISTORICO = DIAS_COLETA_SITE = DIAS_VAGA_RECENTE = 0
 SOMENTE_REMOTO = False
+TECNOLOGIAS_RE = []   # [(nome, regex)] na ordem do config.json
+MAX_TEC_POR_VAGA = 8
 MOTIVOS_ENCERRADA = {}   # url -> motivo (preenchido pela verificação)
 STATUS = {}           # fonte -> {"estado": ok|parcial|falhou|pulada|desativada, "vagas": n, "erros": n}
 
@@ -72,6 +75,15 @@ def _pegar(d, *chaves):
 
 def _sem_html(txt):
     return re.sub(r"<[^>]+>", "", txt or "").strip()
+
+
+def _texto_descricao(txt, limite=8000):
+    """Descrição da vaga (HTML ou texto) -> texto puro e curto, só para procurar tecnologias.
+    Não é guardada em lugar nenhum: o site e o CSV recebem apenas a lista de tecnologias."""
+    txt = _unescape(str(txt or ""))
+    txt = re.sub(r"(?is)<(script|style).*?</\1>", " ", txt)
+    txt = re.sub(r"<[^>]+>", " ", txt)
+    return re.sub(r"\s+", " ", _unescape(txt)).strip()[:limite]
 
 
 def parse_data(txt):
@@ -179,6 +191,13 @@ def iniciar_config(caminho=None):
                 raise ConfigInvalida(f"{caminho.name}: google.buscas_por_cidade.cidades, item {i}: "
                                      f"faltou o \"local\" (ex.: \"Recife, State of Pernambuco, Brazil\").")
 
+    tec = cfg.get("tecnologias")
+    if tec is not None:
+        if (not isinstance(tec, dict) or not isinstance(tec.get("lista", {}), dict)
+                or not all(isinstance(v, list) for v in _sem_ajuda(tec.get("lista", {})).values())):
+            raise ConfigInvalida(f"{caminho.name}: 'tecnologias.lista' precisa ser um mapa "
+                                 f"\"Nome\": [\"termo1\", \"termo2\"].")
+
     CFG = cfg
     REGIOES = regioes
     RE_DADOS = regex_de_termos(filtros.get("deve_conter", []))
@@ -192,6 +211,63 @@ def iniciar_config(caminho=None):
     DIAS_MANTER_TXT = prazos["manter_txt"]
     DIAS_MANTER_VISTAS = prazos["manter_vistas"]
     SOMENTE_REMOTO = bool(cfg.get("somente_remoto_no_whatsapp", False))
+    _carregar_tecnologias(cfg.get("tecnologias"))
+
+
+# --------------------------- TECNOLOGIAS --------------------------------
+TECNOLOGIAS_PADRAO = {
+    "Python": ["python"], "SQL": ["sql", "t-sql", "tsql", "pl/sql", "plsql"],
+    "R": ["linguagem r", "rstudio", "r studio", "tidyverse", "ggplot*"],
+    "Power BI": ["power bi", "powerbi", "power-bi"], "Tableau": ["tableau"],
+    "Looker": ["looker", "looker studio", "data studio"], "Qlik": ["qlik", "qlikview", "qlik sense"],
+    "Metabase": ["metabase"], "Excel": ["excel", "planilhas avancadas"],
+    "Spark": ["spark", "pyspark"], "Airflow": ["airflow"], "dbt": ["dbt"],
+    "Kafka": ["kafka"], "Databricks": ["databricks"], "Snowflake": ["snowflake"],
+    "BigQuery": ["bigquery", "big query"], "Redshift": ["redshift"],
+    "AWS": ["aws", "amazon web services"], "Azure": ["azure", "azure data factory", "synapse"],
+    "GCP": ["gcp", "google cloud"], "Docker": ["docker"], "Kubernetes": ["kubernetes", "k8s"],
+    "Git": ["git", "github", "gitlab"], "Terraform": ["terraform"],
+    "PostgreSQL": ["postgres", "postgresql"], "MySQL": ["mysql"], "SQL Server": ["sql server", "sqlserver"],
+    "Oracle": ["oracle"], "MongoDB": ["mongodb", "mongo db"],
+    "ETL": ["etl", "elt"], "Machine Learning": ["machine learning", "aprendizado de maquina", "ml"],
+    "IA Generativa": ["llm", "llms", "ia generativa", "genai", "generative ai", "langchain"],
+    "Pandas": ["pandas"], "Scikit-learn": ["scikit-learn", "sklearn", "scikit learn"],
+    "TensorFlow": ["tensorflow"], "PyTorch": ["pytorch"],
+    "Java": ["java"], "Scala": ["scala"], "Node.js": ["node.js", "nodejs"],
+    ".NET": [".net", "dotnet", "c#"],
+}
+
+
+def _regex_tecnologia(termos):
+    """Como regex_de_termos, mas aguenta termos com símbolos (c#, .net, node.js, pl/sql):
+    o termo não pode estar colado em letra/número antes ou depois."""
+    partes = []
+    for t in termos:
+        t = norm(str(t)).strip()
+        if t:
+            partes.append(re.escape(t).replace(r"\*", r"\w*"))
+    if not partes:
+        return re.compile(r"(?!x)x")
+    return re.compile(r"(?<![a-z0-9_#+])(?:" + "|".join(partes) + r")(?![a-z0-9_#+])")
+
+
+def _carregar_tecnologias(cfg_tec):
+    """Lê a seção 'tecnologias' do config.json (opcional; sem ela vale a lista padrão)."""
+    global TECNOLOGIAS_RE, MAX_TEC_POR_VAGA
+    cfg_tec = cfg_tec if isinstance(cfg_tec, dict) else {}
+    if cfg_tec.get("ativa", True) is False:
+        TECNOLOGIAS_RE = []
+        return
+    lista = _sem_ajuda(cfg_tec.get("lista") or TECNOLOGIAS_PADRAO)
+    TECNOLOGIAS_RE = [(nome, _regex_tecnologia(termos)) for nome, termos in lista.items()]
+    MAX_TEC_POR_VAGA = int(cfg_tec.get("max_por_vaga", 8))
+
+
+def detectar_tecnologias(texto):
+    """Nomes das tecnologias citadas no texto (título + descrição), na ordem da lista do config."""
+    n = norm(texto)
+    achadas = [nome for nome, rx in TECNOLOGIAS_RE if rx.search(n)]
+    return achadas[:MAX_TEC_POR_VAGA]
 
 
 # --------------------------- CLASSIFICAÇÃO ------------------------------
@@ -324,6 +400,7 @@ def buscar_gupy(agora, cfg):
                     "estado_nome": _pegar(j, "state", "stateName"),
                     "fonte": "Gupy",
                     "publicada": _pegar(j, "publishedDate"),
+                    "descricao": _texto_descricao(j.get("description")),
                 })
             if len(itens) < tamanho:
                 break
@@ -420,6 +497,7 @@ def buscar_adzuna(agora, cfg):
                     "estado_nome": estado_nome,
                     "fonte": "Adzuna",
                     "publicada": criada,
+                    "descricao": _texto_descricao(j.get("description")),
                 })
             if len(itens) < por_pagina:
                 break
@@ -458,6 +536,8 @@ def buscar_remotive(agora, cfg):
             "cidade": "", "texto_local": "", "estado": "", "estado_nome": "",
             "fonte": "Remotive",
             "publicada": j.get("publication_date", ""),
+            "descricao": _texto_descricao(" ".join([str(t) for t in (j.get("tags") or [])]
+                                                   + [j.get("description") or ""])),
         })
     registrar("Remotive", vagas, 0)
     return vagas
@@ -660,6 +740,7 @@ def buscar_jooble(agora, cfg):
                     "estado_nome": estado_nome,
                     "fonte": "Jooble",
                     "publicada": atualizada,
+                    "descricao": _texto_descricao(j.get("snippet")),
                 })
             if len(itens) < por_pagina:
                 break
@@ -816,6 +897,7 @@ def buscar_google(agora, cfg):
                     "estado": norm(estado_nome),
                     "estado_nome": estado_nome,
                     "fonte": "Google",
+                    "descricao": _texto_descricao(j.get("description")),
                     "publicada": data.isoformat() if data else "",
                     "data_incerta": data is None,   # sem data confiável: só no site
                 })
@@ -857,13 +939,14 @@ def _ms_para_iso(ms):
         return ""
 
 
-def _vaga_de_empresa(nome, titulo, url, local, modelo, data):
+def _vaga_de_empresa(nome, titulo, url, local, modelo, data, descricao=""):
     cidade, estado_nome = separar_local(local)
     return {
         "titulo": _sem_html(titulo), "empresa": nome, "url": url or "", "modelo": modelo,
         "cidade": cidade, "texto_local": norm(f"{cidade} {local}").strip(),
         "estado": norm(estado_nome), "estado_nome": estado_nome,
         "fonte": "Carreiras", "publicada": data or "", "data_incerta": not data,
+        "descricao": _texto_descricao(descricao),
     }
 
 
@@ -907,13 +990,16 @@ def _empresa_lever(nome, slug, agora, re_remoto, re_hibrido):
         modelo = ("remote" if wp == "remote" else "hybrid" if wp == "hybrid" else
                   _modelo_por_texto(f"{j.get('text', '')} {loc}", re_remoto, re_hibrido))
         vagas.append(_vaga_de_empresa(nome, j.get("text"), j.get("hostedUrl"), loc, modelo,
-                                      _ms_para_iso(j.get("createdAt"))))
+                                      _ms_para_iso(j.get("createdAt")),
+                                      " ".join([j.get("descriptionPlain") or ""] + [
+                                          f"{l.get('text', '')} {l.get('content', '')}"
+                                          for l in (j.get("lists") or []) if isinstance(l, dict)])))
     return vagas, itens
 
 
 def _empresa_greenhouse(nome, slug, agora, re_remoto, re_hibrido):
     r = requests.get(f"https://boards-api.greenhouse.io/v1/boards/{slug}/jobs",
-                     headers=HEADERS, timeout=30)
+                     params={"content": "true"}, headers=HEADERS, timeout=30)
     r.raise_for_status()
     itens = (r.json() or {}).get("jobs", [])
     vagas = []
@@ -922,7 +1008,7 @@ def _empresa_greenhouse(nome, slug, agora, re_remoto, re_hibrido):
         data = j.get("first_published") or j.get("updated_at") or ""
         vagas.append(_vaga_de_empresa(nome, j.get("title"), j.get("absolute_url"), loc,
                                       _modelo_por_texto(f"{j.get('title', '')} {loc}", re_remoto, re_hibrido),
-                                      data))
+                                      data, j.get("content") or ""))
     return vagas, itens
 
 
@@ -937,7 +1023,8 @@ def _empresa_ashby(nome, slug, agora, re_remoto, re_hibrido):
         modelo = ("remote" if j.get("isRemote") else
                   _modelo_por_texto(f"{j.get('title', '')} {loc}", re_remoto, re_hibrido))
         vagas.append(_vaga_de_empresa(nome, j.get("title"), j.get("jobUrl"), loc, modelo,
-                                      j.get("publishedAt") or ""))
+                                      j.get("publishedAt") or "",
+                                      j.get("descriptionPlain") or j.get("descriptionHtml") or ""))
     return vagas, itens
 
 
@@ -970,7 +1057,8 @@ def _empresa_recruitee(nome, slug, agora, re_remoto, re_hibrido):
         modelo = "remote" if j.get("remote") else _modelo_por_texto(
             f"{j.get('title', '')} {loc}", re_remoto, re_hibrido)
         vagas.append(_vaga_de_empresa(nome, j.get("title"), j.get("careers_url"), loc, modelo,
-                                      j.get("created_at") or ""))
+                                      j.get("created_at") or "",
+                                      f"{j.get('description') or ''} {j.get('requirements') or ''}"))
     return vagas, itens
 
 
@@ -1141,7 +1229,7 @@ def _vagas_por_links(nome, url, html, agora, re_remoto, re_hibrido, max_paginas=
         print(f"[debug] Carreiras - {nome}: primeiros textos de link: {amostra}")
     vagas = []
     for texto, href in candidatos[:max_paginas]:
-        data, local, modelo_pag, empresa_pag = "", "", "", ""
+        data, local, modelo_pag, empresa_pag, pag = "", "", "", "", ""
         try:
             pag = _obter_html(href)
             data = _data_publicada(pag)
@@ -1155,7 +1243,7 @@ def _vagas_por_links(nome, url, html, agora, re_remoto, re_hibrido, max_paginas=
         except Exception:
             pass
         modelo = modelo_pag or _modelo_por_texto(texto, re_remoto, re_hibrido)
-        vagas.append(_vaga_de_empresa(empresa_pag or nome, texto, href, local, modelo, data))
+        vagas.append(_vaga_de_empresa(empresa_pag or nome, texto, href, local, modelo, data, pag))
         time.sleep(1)
     return vagas, candidatos
 
@@ -1179,7 +1267,7 @@ def _empresa_pagina(nome, url, agora, re_remoto, re_hibrido, nav=None):
             f"{j.get('title', '')} {end}", re_remoto, re_hibrido)
         org = j.get("hiringOrganization")
         vagas.append(_vaga_de_empresa(nome, j.get("title"), j.get("url") or url, end, modelo,
-                                      j.get("datePosted") or ""))
+                                      j.get("datePosted") or "", j.get("description") or ""))
     return vagas, itens
 
 
@@ -1303,7 +1391,7 @@ def verificar_encerradas(novas, agora, hoje_urls):
 
 # ----------------------- HISTÓRICO COMPLETO (CSV) ------------------------
 COLUNAS_BANCO = ["id", "titulo", "empresa", "url", "nivel", "area", "modelo", "cidade", "estado",
-                 "regiao", "fonte", "publicada", "primeira_vez_visto", "ultima_vez_visto",
+                 "regiao", "fonte", "tecnologias", "publicada", "primeira_vez_visto", "ultima_vez_visto",
                  "status", "encerrada_em", "motivo_encerrada"]
 
 
@@ -1321,6 +1409,7 @@ def _linha_de_vaga(v, hoje, existente=None):
         "modelo": v["modelo"] if v.get("modelo") in ("remote", "hybrid", "indefinido") else "on-site",
         "cidade": v.get("cidade", ""), "estado": v.get("estado_nome", ""),
         "regiao": v.get("regiao", ""), "fonte": v.get("fonte", ""),
+        "tecnologias": "; ".join(v.get("tecnologias") or []) or antiga.get("tecnologias", ""),
         "publicada": f"{d:%Y-%m-%d}" if d else antiga.get("publicada", ""),
         "primeira_vez_visto": antiga.get("primeira_vez_visto") or hoje,
         "ultima_vez_visto": hoje, "status": "aberta", "encerrada_em": "", "motivo_encerrada": "",
@@ -1347,6 +1436,7 @@ def atualizar_banco(todas, encerradas, agora, caminho=None):
                              "modelo": v.get("modelo", ""), "cidade": v.get("cidade", ""),
                              "estado": v.get("estado", ""), "regiao": v.get("regiao", ""),
                              "fonte": v.get("fonte", ""), "publicada": v.get("publicada", ""),
+                             "tecnologias": "; ".join(v.get("tec") or []),
                              "primeira_vez_visto": v.get("visto_em", hoje), "ultima_vez_visto": v.get("visto_em", hoje),
                              "status": "nao_vista", "encerrada_em": "", "motivo_encerrada": ""}
     vistas_hoje = set()
@@ -1487,6 +1577,7 @@ def atualizar_historico(todas, agora, removidas=(), conferidas=None):
             "estado": v.get("estado_nome", ""),
             "regiao": v.get("regiao", "Remoto" if v["modelo"] == "remote" else "Outras regiões"),
             "fonte": v["fonte"],
+            "tec": v.get("tecnologias") or registro.get("tec", []),
             "publicada": f"{d:%Y-%m-%d}" if d else registro.get("publicada", hoje),
             "visto_em": hoje,
             "conferida_em": conferidas.get(v["url"]) or registro.get("conferida_em", ""),
@@ -1601,6 +1692,8 @@ def main():
         chaves.add(chave)
         v["nivel"] = v.get("nivel_manual") or classificar_nivel(v["titulo"])
         v["area"] = v.get("area_manual") or classificar_area(v["titulo"])
+        v["tecnologias"] = detectar_tecnologias(f"{v['titulo']} {v.get('descricao', '')}")
+        v.pop("descricao", None)                          # só serve para achar as tecnologias
 
         # região: remoto = "Remoto"; presencial/híbrido = região da comunidade ou "Outras regiões"
         vai_pro_whats = True

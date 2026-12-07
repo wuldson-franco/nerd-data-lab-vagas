@@ -6,6 +6,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Nerd Data Lab | Radar de vagas de dados</title>
 <meta name="description" content="Vagas de dados coletadas automaticamente: filtre por nível, modelo de trabalho, região e área.">
+<link rel="canonical" href="https://nerddatalab.com/radar-vagas">
 <link rel="icon" href="logo.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -88,7 +89,7 @@ a{color:inherit}
   .painel{grid-template-columns:repeat(12,minmax(0,1fr));gap:34px 40px}
   .bloco{grid-column:span 12}
   .b-nivel{grid-column:span 4}.b-modelo{grid-column:span 3}.b-regiao{grid-column:span 5}
-  .b-area{grid-column:span 4}.b-estado{grid-column:span 4}.b-emp{grid-column:span 4}.b-tempo{grid-column:span 12}
+  .b-area{grid-column:span 4}.b-estado{grid-column:span 4}.b-emp{grid-column:span 4}.b-tec{grid-column:span 5}.b-tempo{grid-column:span 7}
 }
 .bloco h2{margin:0 0 10px;font-size:1rem;font-weight:700;letter-spacing:-.005em;padding-top:12px;border-top:2px solid var(--ink)}
 .bloco h2 small{font-weight:400;color:var(--ink2);font-size:.85rem;margin-left:6px}
@@ -128,16 +129,21 @@ a{color:inherit}
 .vaga .niv{display:inline-flex;align-items:center;gap:7px}
 .ponto{display:inline-block;width:10px;height:10px;border-radius:50%;flex:none}
 .vaga .dat,.cab .dat{text-align:right;font-variant-numeric:tabular-nums}
+.vaga>div.tecs{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:5px 6px}
+.tec{font:inherit;font-size:.78rem;font-weight:600;color:var(--ink);background:color-mix(in srgb,var(--acento) 12%,transparent);border:0;border-radius:999px;padding:2px 9px;cursor:pointer;white-space:nowrap}
+.tec:hover,.tec.ativa{background:var(--acento);color:#fff}
+.tec.resto{background:none;color:var(--ink2);cursor:default;padding-left:2px}
 .mais{display:block;margin:22px auto 0}
 @media (max-width:860px){
   .cab{display:none}
-  .vaga{grid-template-columns:1fr auto;grid-template-areas:"tit tit" "emp dat" "onde onde" "meta meta"}
+  .vaga{grid-template-columns:1fr auto;grid-template-areas:"tit tit" "emp dat" "onde onde" "meta meta" "tecs tecs"}
   .vaga .tit{grid-area:tit;white-space:normal}
   .vaga .emp{grid-area:emp;color:var(--ink2)}
   .vaga .dat{grid-area:dat}
   .vaga .onde{grid-area:onde}
   .vaga .are,.vaga .fon{display:none}
   .vaga .niv{grid-area:meta}
+  .vaga>div.tecs{grid-area:tecs}
   .vaga>span{white-space:normal}
 }
 .aviso{margin:30px 0 0;padding:18px 20px;border-left:4px solid var(--es);background:color-mix(in srgb,var(--es) 12%,transparent)}
@@ -169,6 +175,7 @@ a{color:inherit}
     <div class="extras">
       <input type="search" id="fBusca" placeholder="Buscar por cargo ou empresa" aria-label="Buscar por cargo ou empresa" autocomplete="off">
       <select id="fFonte" aria-label="Fonte"></select>
+      <select id="fTec" aria-label="Tecnologia"></select>
       <button type="button" class="chip" id="chipEmpresa" hidden></button>
       <button type="button" class="botao" id="limpar" hidden>Limpar filtros</button>
     </div>
@@ -188,6 +195,7 @@ a{color:inherit}
       <div class="bloco b-area"><h2>Por área</h2><div id="gArea"></div></div>
       <div class="bloco b-estado"><h2>Presencial e híbrido por estado</h2><div id="gEstado"></div></div>
       <div class="bloco b-emp"><h2>Empresas com mais vagas</h2><div id="gEmp"></div></div>
+      <div class="bloco b-tec"><h2>Tecnologias mais citadas <small>nas vagas com descrição</small></h2><div id="gTec"></div></div>
       <div class="bloco b-tempo"><h2>Vagas por dia de publicação <small id="legendaTempo"></small></h2><div class="tempo" id="gTempo"></div></div>
     </section>
 
@@ -211,8 +219,8 @@ a{color:inherit}
   const MODELOS = [["remote","Remoto"],["hybrid","Híbrido"],["on-site","Presencial"],["indefinido","Local não informado"]];
   let REGIOES = ["João Pessoa e região","Campina Grande e região","Recife e região","Natal e região"];  // o robô envia a lista atual em vagas.json
   const OUTRAS = "Outras regiões";
-  const CHAVES = ["q","area","nivel","modelo","regiao","estado","fonte","empresa","periodo"];
-  const state = {q:"",area:"",nivel:"",modelo:"",regiao:"",estado:"",fonte:"",empresa:"",periodo:""};
+  const CHAVES = ["q","area","nivel","modelo","regiao","estado","fonte","empresa","periodo","tec"];
+  const state = {q:"",area:"",nivel:"",modelo:"",regiao:"",estado:"",fonte:"",empresa:"",periodo:"",tec:""};
   const UF = {"acre":"AC","alagoas":"AL","amapa":"AP","amazonas":"AM","bahia":"BA","ceara":"CE","distrito federal":"DF","espirito santo":"ES","goias":"GO","maranhao":"MA","mato grosso":"MT","mato grosso do sul":"MS","minas gerais":"MG","para":"PA","paraiba":"PB","parana":"PR","pernambuco":"PE","piaui":"PI","rio de janeiro":"RJ","rio grande do norte":"RN","rio grande do sul":"RS","rondonia":"RO","roraima":"RR","santa catarina":"SC","sao paulo":"SP","sergipe":"SE","tocantins":"TO"};
   const POR_PAGINA = 40;
   let dados = [], limite = POR_PAGINA;
@@ -240,6 +248,7 @@ a{color:inherit}
     if (ignora !== "estado" && s.estado && v.estado !== s.estado) return false;
     if (ignora !== "fonte" && s.fonte && v.fonte !== s.fonte) return false;
     if (ignora !== "empresa" && s.empresa && v.empresa !== s.empresa) return false;
+    if (ignora !== "tec" && s.tec && !v.tec.includes(s.tec)) return false;
     if (ignora !== "periodo" && s.periodo && v._dia < HOJE - (+s.periodo)) return false;
     return true;
   }
@@ -278,6 +287,18 @@ a{color:inherit}
     if (sel && !itens.some(i => i.chave === sel)) itens.push({chave: sel, rotulo: sel, n: mapa.get(sel) || 0, cor});
     return itens;
   }
+  function graficoTec() {
+    const m = new Map();
+    for (const v of dados) {
+      if (!passa(v, "tec")) continue;
+      for (const t of v.tec) m.set(t, (m.get(t) || 0) + 1);
+    }
+    if (!m.size && !state.tec) {
+      $("#gTec").innerHTML = '<p class="vazio">Nenhuma tecnologia identificada neste recorte.</p>';
+      return;
+    }
+    barras("#gTec", ordenado(m, "tec", "var(--acento)", 12), "tec");
+  }
   function graficoTempo() {
     const el = $("#gTempo");
     const base = dados.filter(v => passa(v, "periodo"));
@@ -312,6 +333,14 @@ a{color:inherit}
     const local = v.cidade ? v.cidade + (v.estado ? " - " + uf(v.estado) : "") : (v.estado || (v.regiao !== OUTRAS ? v.regiao : ""));
     return rotuloModelo(v.modelo) + (local ? ", " + local : "");
   }
+  const MAX_CHIPS = 6;
+  function chipsTec(v) {
+    if (!v.tec.length) return "";
+    const chips = v.tec.slice(0, MAX_CHIPS).map(t =>
+      `<button type="button" class="tec${state.tec === t ? " ativa" : ""}" data-dim="tec" data-key="${esc(t)}" aria-pressed="${state.tec === t}">${esc(t)}</button>`).join("");
+    const resto = v.tec.length > MAX_CHIPS ? `<span class="tec resto">+${v.tec.length - MAX_CHIPS}</span>` : "";
+    return `<div class="tecs">${chips}${resto}</div>`;
+  }
   function lista(filtradas) {
     const ul = $("#lista");
     $("#contaLista").textContent = filtradas.length ? `mostrando ${Math.min(limite, filtradas.length)} de ${filtradas.length}` : "";
@@ -327,7 +356,7 @@ a{color:inherit}
       <span class="niv"><i class="ponto" style="background:var(--${classeNivel(v.nivel)})"></i>${esc(rotuloNivel(v.nivel))}</span>
       <span class="are">${esc(v.area)}</span>
       <span class="fon">${esc(v.fonte)}</span>
-      <span class="dat">${fmt(v.publicada)}</span></li>`).join("");
+      <span class="dat">${fmt(v.publicada)}</span>${chipsTec(v)}</li>`).join("");
     $("#mais").hidden = filtradas.length <= limite;
   }
 
@@ -358,13 +387,14 @@ a{color:inherit}
     barras("#gArea", ordenado(contar("area", v => v.area), "area", "var(--acento)"), "area");
     barras("#gEstado", ordenado(contar("estado", v => v.estado, v => v.modelo !== "remote"), "estado", "var(--acento)", 10), "estado");
     barras("#gEmp", ordenado(contar("empresa", v => v.empresa), "empresa", "var(--acento)", 10), "empresa");
+    graficoTec();
     graficoTempo();
     lista(filtradas);
 
     // controles
     $("#fArea").value = state.area; $("#fNivel").value = state.nivel; $("#fModelo").value = state.modelo;
-    $("#fRegiao").value = state.regiao ? "r:" + state.regiao : state.estado ? "e:" + state.estado : ""; $("#fPeriodo").value = state.periodo; $("#fFonte").value = state.fonte;
-    for (const id of ["#fArea","#fNivel","#fModelo","#fRegiao","#fPeriodo"]) $(id).classList.toggle("ativo", !!$(id).value);
+    $("#fRegiao").value = state.regiao ? "r:" + state.regiao : state.estado ? "e:" + state.estado : ""; $("#fPeriodo").value = state.periodo; $("#fFonte").value = state.fonte; $("#fTec").value = state.tec;
+    for (const id of ["#fArea","#fNivel","#fModelo","#fRegiao","#fPeriodo","#fTec"]) $(id).classList.toggle("ativo", !!$(id).value);
     $("#fBusca").value = state.q;
     const chip = $("#chipEmpresa");
     chip.hidden = !state.empresa;
@@ -406,7 +436,7 @@ a{color:inherit}
   function iniciar(json) {
     if (Array.isArray(json.regioes) && json.regioes.length) REGIOES = json.regioes;
     avisarFontes(json.fontes);
-    dados = (json.vagas || []).map(v => ({...v, estado: v.modelo === "remote" ? "" : (v.estado || ""), _dia: diaDe(v.publicada), _busca: norm(v.titulo + " " + v.empresa + " " + (v.cidade || ""))}));
+    dados = (json.vagas || []).map(v => { const tec = Array.isArray(v.tec) ? v.tec : []; return {...v, tec, estado: v.modelo === "remote" ? "" : (v.estado || ""), _dia: diaDe(v.publicada), _busca: norm(v.titulo + " " + v.empresa + " " + (v.cidade || "") + " " + tec.join(" "))}; });
     if (json.atualizado_em) $("#atual").textContent = `Atualizado em ${fmt(json.atualizado_em.slice(0,10))} às ${json.atualizado_em.slice(11,16)}`;
     if (!dados.length) {
       $("#conteudo").hidden = true;
@@ -427,6 +457,9 @@ a{color:inherit}
       + '<optgroup label="Estados">' + estados.map(e => `<option value="e:${esc(e)}">${esc(e)}</option>`).join("") + '</optgroup>';
     opcoes($("#fPeriodo"), [["", "em qualquer data"], ["7", "nos últimos 7 dias"], ["15", "nos últimos 15 dias"], ["30", "nos últimos 30 dias"]]);
     opcoes($("#fFonte"), [["", "qualquer fonte"], ...[...new Set(dados.map(v => v.fonte))].sort().map(f => [f, f])]);
+    const contTec = new Map();
+    dados.forEach(v => v.tec.forEach(t => contTec.set(t, (contTec.get(t) || 0) + 1)));
+    opcoes($("#fTec"), [["", "qualquer tecnologia"], ...[...contTec].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], "pt-BR")).map(([t, n]) => [t, `${t} (${n})`])]);
     lerHash();
     render();
     requestAnimationFrame(() => requestAnimationFrame(() => document.body.classList.remove("carregando")));
@@ -439,7 +472,7 @@ a{color:inherit}
     if (valor && dim === "estado") state.regiao = "";
     limite = POR_PAGINA; render();
   };
-  [["#fArea","area"],["#fNivel","nivel"],["#fModelo","modelo"],["#fPeriodo","periodo"],["#fFonte","fonte"]]
+  [["#fArea","area"],["#fNivel","nivel"],["#fModelo","modelo"],["#fPeriodo","periodo"],["#fFonte","fonte"],["#fTec","tec"]]
     .forEach(([id, dim]) => $(id).addEventListener("change", e => mudar(dim, e.target.value)));
   $("#fRegiao").addEventListener("change", e => {
     const v = e.target.value;
@@ -449,7 +482,7 @@ a{color:inherit}
   });
   $("#fBusca").addEventListener("input", e => mudar("q", e.target.value.trim()));
   document.addEventListener("click", e => {
-    const b = e.target.closest(".barra");
+    const b = e.target.closest(".barra, .tec[data-key]");
     if (b) mudar(b.dataset.dim, state[b.dataset.dim] === b.dataset.key ? "" : b.dataset.key);
   });
   $("#chipEmpresa").addEventListener("click", () => mudar("empresa", ""));
