@@ -168,6 +168,16 @@ def iniciar_config(caminho=None):
         if lim.get("tipo") not in ("total", "mensal") or not isinstance(lim.get("maximo"), int):
             raise ConfigInvalida(f"{caminho.name}: fontes.{nome}.limite precisa de "
                                  f"\"tipo\" (total ou mensal) e \"maximo\" (número inteiro).")
+    bc = cfg["fontes"]["google"].get("buscas_por_cidade")
+    if bc is not None:
+        if (not isinstance(bc, dict) or not isinstance(bc.get("termos", []), list)
+                or not isinstance(bc.get("cidades", []), list)):
+            raise ConfigInvalida(f"{caminho.name}: fontes.google.buscas_por_cidade precisa de "
+                                 f"\"termos\" (lista) e \"cidades\" (lista de {{\"nome\", \"local\"}}).")
+        for i, c in enumerate(bc.get("cidades", []), 1):
+            if not isinstance(c, dict) or not c.get("local"):
+                raise ConfigInvalida(f"{caminho.name}: google.buscas_por_cidade.cidades, item {i}: "
+                                     f"faltou o \"local\" (ex.: \"Recife, State of Pernambuco, Brazil\").")
 
     CFG = cfg
     REGIOES = regioes
@@ -662,6 +672,24 @@ def _melhor_link(links, evitar):
     return links[0]
 
 
+def _consultas_google(cfg):
+    """Lista de (termo, localização). As buscas por cidade vêm primeiro: se a cota do mês
+    acabar, o que fica de fora são as buscas gerais, não as das cidades da comunidade."""
+    geral = cfg.get("localizacao", "")
+    consultas = []
+    por_cidade = cfg.get("buscas_por_cidade") or {}
+    if por_cidade.get("ativa", False):
+        for c in por_cidade.get("cidades", []):
+            loc = c.get("local") if isinstance(c, dict) else str(c)
+            if not loc:
+                continue
+            for termo in por_cidade.get("termos", []):
+                consultas.append((termo, loc))
+    for termo in cfg.get("buscas", CFG["buscas"]):
+        consultas.append((termo, geral))
+    return consultas
+
+
 def buscar_google(agora, cfg):
     evitar = cfg.get("evitar_links_de", [])
     chave = os.environ.get("SERPAPI_KEY", "").strip()
@@ -674,8 +702,10 @@ def buscar_google(agora, cfg):
     re_hibrido = regex_de_termos(cfg.get("palavras_hibrido", []))
     vagas, erros, primeira, parar = [], 0, True, False
     print(f"[info] Google: cota usada {cota.resumo()}")
-    for termo in cfg.get("buscas", CFG["buscas"]):
+    consultas = _consultas_google(cfg)
+    for termo, local_busca in consultas:
         token = None
+        rotulo = f"{termo} @ {local_busca.split(',')[0]}" if local_busca != cfg.get("localizacao") else termo
         for pagina in range(1, cfg.get("paginas_por_busca", 2) + 1):
             if not cota.pode():
                 print(f"[aviso] Google: cota de {cota.maximo} buscas neste mês atingida; "
@@ -684,20 +714,20 @@ def buscar_google(agora, cfg):
                 break
             params = {"engine": "google_jobs", "q": termo, "gl": cfg.get("pais", "br"),
                       "hl": cfg.get("idioma", "pt-br"), "api_key": chave}
-            if cfg.get("localizacao"):
-                params["location"] = cfg["localizacao"]
+            if local_busca:
+                params["location"] = local_busca
             if token:
                 params["next_page_token"] = token
             cota.gastar()
             try:
                 r = requests.get(cfg["url"], params=params, headers=HEADERS, timeout=60)
             except Exception as e:
-                print(f"[aviso] Google '{termo}': {_sem_segredo(e, chave)}")
+                print(f"[aviso] Google '{rotulo}': {_sem_segredo(e, chave)}")
                 erros += 1
                 parar = True
                 break
             if r.status_code != 200:
-                print(f"[aviso] Google '{termo}': HTTP {r.status_code} - "
+                print(f"[aviso] Google '{rotulo}': HTTP {r.status_code} - "
                       f"{_sem_segredo(r.text[:200], chave)!r}. Fonte interrompida.")
                 erros += 1
                 parar = True
@@ -705,7 +735,7 @@ def buscar_google(agora, cfg):
             try:
                 corpo = r.json()
             except ValueError:
-                print(f"[aviso] Google '{termo}': resposta não é JSON. Fonte interrompida.")
+                print(f"[aviso] Google '{rotulo}': resposta não é JSON. Fonte interrompida.")
                 erros += 1
                 parar = True
                 break
@@ -714,16 +744,18 @@ def buscar_google(agora, cfg):
             if corpo.get("error"):
                 msg = _sem_segredo(corpo["error"], chave)
                 if "hasn't returned any results" in msg or "no results" in msg.lower():
-                    print(f"[debug] Google '{termo}' pág {pagina}: sem resultados ({msg[:120]})")
+                    print(f"[debug] Google '{rotulo}' pág {pagina}: sem resultados ({msg[:120]})")
                     cota.devolver()
                     break             # busca sem resultados: normal
-                print(f"[aviso] Google '{termo}': {msg}")
+                print(f"[aviso] Google '{rotulo}': {msg}")
+                if "unsupported" in msg.lower() and "location" in msg.lower():
+                    cota.devolver()   # localização inválida: não é cobrada; confira o nome no config
                 erros += 1
                 break
             itens = corpo.get("jobs_results", []) or []
             if not itens and not corpo.get("error"):
                 meta = corpo.get("search_metadata") or {}
-                print(f"[debug] Google '{termo}' pág {pagina}: resposta sem jobs_results; "
+                print(f"[debug] Google '{rotulo}' pág {pagina}: resposta sem jobs_results; "
                       f"chaves: {list(corpo.keys())}; status: {meta.get('status')}")
             if primeira:
                 primeira = False
@@ -1479,7 +1511,7 @@ def montar_texto(vagas, agora) -> str:
             local = v.get("cidade") or v.get("regiao", "")
             sufixo = f" - {local}" if local else ""
             if v["modelo"] == "remote":
-                tag = " 🏠 remoto"
+                tag = " 🏠 remoto" + (" (via Remotive)" if v.get("fonte") == "Remotive" else "")
             elif v["modelo"] == "hybrid":
                 tag = f" 📍 híbrido{sufixo}"
             else:

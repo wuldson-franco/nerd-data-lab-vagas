@@ -165,6 +165,16 @@
         "analista de dados nubank"
       ],
       "paginas_por_busca": 1,
+      "buscas_por_cidade": {
+        "ativa": true,
+        "termos": ["analista de dados"],
+        "cidades": [
+          {"nome": "Recife", "local": "Recife, State of Pernambuco, Brazil"},
+          {"nome": "João Pessoa", "local": "Joao Pessoa, State of Paraiba, Brazil"},
+          {"nome": "Natal", "local": "Natal, State of Rio Grande do Norte, Brazil"},
+          {"nome": "Campina Grande", "local": "Campina Grande, State of Paraiba, Brazil"}
+        ]
+      },
       "evitar_links_de": ["trabajo.org", "bebee", "talent.com", "jooble", "geekhunter", "empregos.com.br", "univision"],
       "limite": {"tipo": "mensal", "maximo": 220},
       "palavras_remoto": ["remoto", "remota", "remote", "home office", "homeoffice", "trabalho em casa", "trabalho de casa", "work from home", "qualquer lugar", "anywhere"],
