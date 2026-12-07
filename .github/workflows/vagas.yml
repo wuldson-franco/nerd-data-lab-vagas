@@ -2,7 +2,7 @@ name: Buscar vagas
 
 on:
   schedule:
-    - cron: "17 11 * * 1,4"   # segunda e quinta, 8h17 de Brasília (minuto quebrado evita atrasos)
+    - cron: "17 11 */2 * *"   # a cada 2 dias (dias ímpares do mês), 8h17 de Brasília (minuto quebrado evita atrasos)
   workflow_dispatch:          # permite rodar manualmente pelo botão
 
 permissions:

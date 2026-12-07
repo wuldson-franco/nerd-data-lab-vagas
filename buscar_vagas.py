@@ -564,6 +564,19 @@ class Cota:
             d[self.periodo] -= 1
             self.arquivo.write_text(json.dumps(dados, indent=1, ensure_ascii=False), encoding="utf-8")
 
+    def dias_desde_ultima(self):
+        """Dias desde a última execução desta fonte (None se nunca rodou)."""
+        txt = (self._ler().get("_ultima_execucao") or {}).get(self.fonte)
+        try:
+            return (self.agora.date() - datetime.strptime(txt, "%Y-%m-%d").date()).days
+        except (TypeError, ValueError):
+            return None
+
+    def marcar_execucao(self):
+        dados = self._ler()
+        dados.setdefault("_ultima_execucao", {})[self.fonte] = f"{self.agora:%Y-%m-%d}"
+        self.arquivo.write_text(json.dumps(dados, indent=1, ensure_ascii=False), encoding="utf-8")
+
     def resumo(self):
         return f"{self.usado()}/{self.maximo} ({'no total' if self.tipo == 'total' else 'neste mês'})"
 
@@ -698,6 +711,15 @@ def buscar_google(agora, cfg):
         STATUS["Google"] = {"estado": "pulada", "vagas": 0, "erros": 0}
         return []
     cota = Cota("google", cfg, agora)
+    intervalo = int(cfg.get("intervalo_minimo_em_dias", 0) or 0)
+    if intervalo:
+        passados = cota.dias_desde_ultima()
+        if passados is not None and passados < intervalo:
+            print(f"[info] Google pulada nesta execução: última busca há {passados} dia(s) "
+                  f"(intervalo mínimo de {intervalo}) para poupar a cota. Vagas anteriores continuam no site.")
+            STATUS["Google"] = {"estado": "pulada", "vagas": 0, "erros": 0}
+            return []
+        cota.marcar_execucao()
     re_remoto = regex_de_termos(cfg.get("palavras_remoto", []))
     re_hibrido = regex_de_termos(cfg.get("palavras_hibrido", []))
     vagas, erros, primeira, parar = [], 0, True, False
