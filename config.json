@@ -164,6 +164,7 @@
         "data scientist mercado livre"
       ],
       "paginas_por_busca": 1,
+      "intervalo_minimo_em_dias": 3,
       "buscas_por_cidade": {
         "ativa": true,
         "termos": ["analista de dados"],
