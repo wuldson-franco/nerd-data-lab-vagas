@@ -52,6 +52,173 @@
   },
 
   "area_padrao": "Análise de dados",
+  "tecnologias": {
+    "_ajuda": "Nome que aparece no site: [termos procurados no título e na descrição]. Sem acento e sem diferenciar maiúscula. '*' = qualquer final. Para tirar uma tecnologia, apague a linha; para incluir, crie outra.",
+    "ativa": true,
+    "max_por_vaga": 8,
+    "lista": {
+      "Python": [
+        "python"
+      ],
+      "SQL": [
+        "sql",
+        "t-sql",
+        "tsql",
+        "pl/sql",
+        "plsql"
+      ],
+      "R": [
+        "linguagem r",
+        "rstudio",
+        "r studio",
+        "tidyverse",
+        "ggplot*"
+      ],
+      "Power BI": [
+        "power bi",
+        "powerbi",
+        "power-bi"
+      ],
+      "Tableau": [
+        "tableau"
+      ],
+      "Looker": [
+        "looker",
+        "looker studio",
+        "data studio"
+      ],
+      "Qlik": [
+        "qlik",
+        "qlikview",
+        "qlik sense"
+      ],
+      "Metabase": [
+        "metabase"
+      ],
+      "Excel": [
+        "excel",
+        "planilhas avancadas"
+      ],
+      "Spark": [
+        "spark",
+        "pyspark"
+      ],
+      "Airflow": [
+        "airflow"
+      ],
+      "dbt": [
+        "dbt"
+      ],
+      "Kafka": [
+        "kafka"
+      ],
+      "Databricks": [
+        "databricks"
+      ],
+      "Snowflake": [
+        "snowflake"
+      ],
+      "BigQuery": [
+        "bigquery",
+        "big query"
+      ],
+      "Redshift": [
+        "redshift"
+      ],
+      "AWS": [
+        "aws",
+        "amazon web services"
+      ],
+      "Azure": [
+        "azure",
+        "azure data factory",
+        "synapse"
+      ],
+      "GCP": [
+        "gcp",
+        "google cloud"
+      ],
+      "Docker": [
+        "docker"
+      ],
+      "Kubernetes": [
+        "kubernetes",
+        "k8s"
+      ],
+      "Git": [
+        "git",
+        "github",
+        "gitlab"
+      ],
+      "Terraform": [
+        "terraform"
+      ],
+      "PostgreSQL": [
+        "postgres",
+        "postgresql"
+      ],
+      "MySQL": [
+        "mysql"
+      ],
+      "SQL Server": [
+        "sql server",
+        "sqlserver"
+      ],
+      "Oracle": [
+        "oracle"
+      ],
+      "MongoDB": [
+        "mongodb",
+        "mongo db"
+      ],
+      "ETL": [
+        "etl",
+        "elt"
+      ],
+      "Machine Learning": [
+        "machine learning",
+        "aprendizado de maquina",
+        "ml"
+      ],
+      "IA Generativa": [
+        "llm",
+        "llms",
+        "ia generativa",
+        "genai",
+        "generative ai",
+        "langchain"
+      ],
+      "Pandas": [
+        "pandas"
+      ],
+      "Scikit-learn": [
+        "scikit-learn",
+        "sklearn",
+        "scikit learn"
+      ],
+      "TensorFlow": [
+        "tensorflow"
+      ],
+      "PyTorch": [
+        "pytorch"
+      ],
+      "Java": [
+        "java"
+      ],
+      "Scala": [
+        "scala"
+      ],
+      "Node.js": [
+        "node.js",
+        "nodejs"
+      ],
+      ".NET": [
+        ".net",
+        "dotnet",
+        "c#"
+      ]
+    }
+  },
   "areas": {
     "_ajuda": "A ordem importa: vale a primeira área que combinar. Se nenhuma combinar, usa area_padrao. Pode criar áreas novas à vontade.",
     "Governança de dados": ["governanca*", "qualidade de dados", "data governance", "data quality"],
